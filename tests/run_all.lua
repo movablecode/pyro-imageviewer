@@ -170,5 +170,64 @@ test("init: on_filetype handles both (ext, path) and (path) signatures", functio
   _G.pyro = saved_pyro
 end)
 
+test("init: imageviewer:open without args opens popup prompt (Enter opens, Esc cancels)", function()
+  local saved_pyro = _G.pyro
+  local cmds = {}
+  local opened = {}
+  local closed = 0
+  local on_key_cb = nil
+  local popup_opts = nil
+  _G.pyro = {
+    on = function() end,
+    command = function(id, fn) cmds[id] = fn end,
+    tui = {
+      open = function(opts)
+        popup_opts = opts
+        on_key_cb = opts.on_key
+        return 1
+      end,
+      close = function() closed = closed + 1 end,
+      clear = function() end,
+      box = function() end,
+      print = function() end,
+    },
+  }
+  package.loaded["init"] = nil
+  local iv = require("init")
+  local orig_open = iv.viewer.open
+  iv.viewer.open = function(p) opened[#opened + 1] = p end
+
+  assert(type(cmds["imageviewer:open"]) == "function", "imageviewer:open must be registered")
+
+  -- 1. No-arg invocation opens popup and submits typed path on Enter
+  cmds["imageviewer:open"]()
+  assert(popup_opts and popup_opts.kind == "popup", "must open popup TUI when path missing")
+  for i = 1, #"/tmp/a.png" do
+    local ch = ("/tmp/a.png"):sub(i, i)
+    on_key_cb({ key = ch, text = ch, pressed = true })
+  end
+  on_key_cb({ key = "x", text = "x", pressed = true })
+  on_key_cb({ key = "Backspace", pressed = true })
+  on_key_cb({ key = "Enter", pressed = true })
+  assert_eq(closed, 1)
+  assert_eq(#opened, 1)
+  assert_eq(opened[1], "/tmp/a.png")
+
+  -- 2. Esc closes without opening
+  cmds["imageviewer:open"]()
+  on_key_cb({ key = "a", text = "a", pressed = true })
+  on_key_cb({ key = "Escape", pressed = true })
+  assert_eq(closed, 2)
+  assert_eq(#opened, 1)
+
+  -- 3. Direct path arg bypasses popup
+  cmds["imageviewer:open"]("/tmp/direct.webp")
+  assert_eq(#opened, 2)
+  assert_eq(opened[2], "/tmp/direct.webp")
+
+  iv.viewer.open = orig_open
+  _G.pyro = saved_pyro
+end)
+
 print(string.format("=== Result: %d passed, %d failed ===", passed, failed))
 if failed > 0 then os.exit(1) end
