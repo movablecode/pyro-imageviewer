@@ -1,9 +1,9 @@
 {
   name: "imageviewer"
-  version: "0.1.0"
+  version: "0.1.1"
   description: "Lightweight PNG/WebP image viewer in a Workarea TUI tab (px.image bilinear zoom/pan)"
   author: "movablecode"
-  min_pyro: "0.9.21"
+  min_pyro: "0.9.22"
   entry: "init.lua"
   vm: "main"
   standalone: true

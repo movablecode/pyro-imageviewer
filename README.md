@@ -1,6 +1,6 @@
 # pyro-imageviewer
 
-Lightweight lazy PNG/WebP image viewer plugin for Pyro (`min_pyro >= 0.9.21`).
+Lightweight lazy PNG/WebP image viewer plugin for Pyro (`min_pyro >= 0.9.22`).
 Opens inside a Workarea TUI tab using the `pyro.term.px(id)` pixel layer (`px.image` bilinear scaling).
 
 ## Install
