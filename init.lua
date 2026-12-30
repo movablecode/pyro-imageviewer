@@ -35,8 +35,10 @@ if pyro and type(pyro.command) == "function" then
 end
 
 -- Core filetype activation hook (on_filetype = { "png", "webp" })
+-- Core passes `(ext, path)` (2 args); fall back to 1-arg `(path)` for compatibility.
 if pyro and type(pyro.on) == "function" then
-  pyro.on("on_filetype", function(path)
+  pyro.on("on_filetype", function(a, b)
+    local path = (type(b) == "string" and b ~= "") and b or a
     if type(path) == "string" and layout.is_supported(path) then
       viewer.open(path)
     end

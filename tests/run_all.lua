@@ -142,5 +142,33 @@ test("viewer: fill_rect backdrop, cached free_image on_close, no io.popen, vp=0 
   _G.pyro = saved_pyro
 end)
 
+test("init: on_filetype handles both (ext, path) and (path) signatures", function()
+  local saved_pyro = _G.pyro
+  local handlers = {}
+  local opened = {}
+  _G.pyro = {
+    on = function(ev, fn) handlers[ev] = fn end,
+    command = function() end,
+  }
+  package.loaded["init"] = nil
+  local iv = require("init")
+  local orig_open = iv.viewer.open
+  iv.viewer.open = function(p) opened[#opened + 1] = p end
+
+  local cb = handlers["on_filetype"]
+  assert(type(cb) == "function", "on_filetype handler must be registered")
+  cb("png", "/tmp/shot.png")
+  cb("webp", "/tmp/sprite.webp")
+  cb("/tmp/legacy.png")
+  cb("png", "/tmp/not_image.txt")
+  assert_eq(#opened, 3)
+  assert_eq(opened[1], "/tmp/shot.png")
+  assert_eq(opened[2], "/tmp/sprite.webp")
+  assert_eq(opened[3], "/tmp/legacy.png")
+
+  iv.viewer.open = orig_open
+  _G.pyro = saved_pyro
+end)
+
 print(string.format("=== Result: %d passed, %d failed ===", passed, failed))
 if failed > 0 then os.exit(1) end
