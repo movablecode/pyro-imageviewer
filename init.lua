@@ -17,7 +17,7 @@ local layout = require("modules.layout")
 local viewer = require("modules.viewer")
 
 local M = {
-  VERSION = "0.1.1",
+  VERSION = "0.1.2",
   layout = layout,
   viewer = viewer,
 }

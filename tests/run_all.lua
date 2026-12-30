@@ -29,7 +29,7 @@ end
 local layout = require("modules.layout")
 local viewer = require("modules.viewer")
 
-print("=== pyro-imageviewer v0.1.1 tests ===")
+print("=== pyro-imageviewer v0.1.2 tests ===")
 
 test("layout: supported filetypes & path helpers", function()
   assert_eq(layout.is_supported("a/b/cat.png"), true)
