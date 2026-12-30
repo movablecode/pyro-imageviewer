@@ -113,6 +113,35 @@ function M.format_info_lines(state, vp_w, vp_h)
   return lines
 end
 
+--- Decode structured key event from `pyro.term.on_key(id, function(key, mods) ...)`.
+function M.parse_term_key_action(key, mods)
+  if type(key) ~= "string" or key == "" then return nil end
+  local ctrl = (type(mods) == "table") and not not mods.ctrl or false
+  local k = key:lower()
+  if ctrl then
+    if k == "0" then return "zoom_actual" end
+    if k == "9" then return "zoom_max_fit" end
+    if k == "-" or k == "_" then return "zoom_out" end
+    if k == "+" or k == "=" then return "zoom_in" end
+  end
+  if k == "pageup" or k == "page_up" then return "prev" end
+  if k == "pagedown" or k == "page_down" then return "next" end
+  if k == "arrowup" or k == "up" then return "pan_up" end
+  if k == "arrowdown" or k == "down" then return "pan_down" end
+  if k == "arrowleft" or k == "left" then return "pan_left" end
+  if k == "arrowright" or k == "right" then return "pan_right" end
+  if not ctrl then
+    if k == "0" then return "zoom_actual" end
+    if k == "9" then return "zoom_max_fit" end
+    if k == "-" then return "zoom_out" end
+    if k == "+" or k == "=" then return "zoom_in" end
+    if k == "f" then return "zoom_fit" end
+    if k == "i" then return "toggle_info" end
+    if k == "q" then return "close" end
+  end
+  return nil
+end
+
 --- Decode raw terminal byte sequences into viewer action names.
 function M.parse_key_action(bytes)
   if type(bytes) ~= "string" or bytes == "" then return nil end

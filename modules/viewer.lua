@@ -16,25 +16,15 @@ end
 local function list_sibling_images(path)
   local dir = layout.dirname(path)
   local files = {}
-  local ok, entries = pcall(function()
-    if pyro and pyro.fs and type(pyro.fs.list_dir) == "function" then
-      return pyro.fs.list_dir(dir)
-    end
-    local out = {}
-    local p = io.popen(string.format('ls -1A "%s" 2>/dev/null', dir:gsub('"', '\\"')))
-    if p then
-      for line in p:lines() do
-        out[#out + 1] = line
-      end
-      p:close()
-    end
-    return out
-  end)
-  if ok and type(entries) == "table" then
-    for _, name in ipairs(entries) do
-      if type(name) == "string" and layout.is_supported(name) then
-        local sep = dir:sub(-1) == "/" and "" or "/"
-        files[#files + 1] = dir .. sep .. name
+  -- Use pyro.fs.list_dir only (no shell spawning: Windows- and injection-safe).
+  if pyro and pyro.fs and type(pyro.fs.list_dir) == "function" then
+    local ok, entries = pcall(pyro.fs.list_dir, dir)
+    if ok and type(entries) == "table" then
+      for _, name in ipairs(entries) do
+        if type(name) == "string" and layout.is_supported(name) then
+          local sep = dir:sub(-1) == "/" and "" or "/"
+          files[#files + 1] = dir .. sep .. name
+        end
       end
     end
   end
@@ -134,19 +124,31 @@ function M.open(path)
   local files, idx = list_sibling_images(path)
   local state = M.new_state(path, files, idx)
 
+  local cached_free_image = nil
+
   local function get_px()
     if not state.term_id or not (pyro and pyro.term and pyro.term.px) then
       return nil
     end
     local ok, px = pcall(pyro.term.px, state.term_id)
-    return ok and px or nil
+    if ok and px then
+      if type(px.free_image) == "function" then
+        cached_free_image = px.free_image
+      end
+      return px
+    end
+    return nil
   end
 
   local function free_handle()
     if not state.handle then return end
-    local px = get_px()
-    if px and type(px.free_image) == "function" then
-      pcall(px.free_image, state.handle)
+    local fn = cached_free_image
+    if not fn then
+      local px = get_px()
+      fn = px and px.free_image or nil
+    end
+    if type(fn) == "function" then
+      pcall(fn, state.handle)
     end
     state.handle = nil
   end
@@ -184,10 +186,11 @@ function M.open(path)
     local px = get_px()
     if not px then return end
     local vp_w, vp_h = px.size()
-    state.vp_w, state.vp_h = vp_w or 800, vp_h or 600
+    state.vp_w = (type(vp_w) == "number" and vp_w > 0) and vp_w or 800
+    state.vp_h = (type(vp_h) == "number" and vp_h > 0) and vp_h or 600
     px.clear()
-    if type(px.rect) == "function" then
-      px.rect(0, 0, state.vp_w, state.vp_h, "#181a20", true)
+    if type(px.fill_rect) == "function" then
+      px.fill_rect(0, 0, state.vp_w, state.vp_h, "#181a20")
     end
     if state.term_id and pyro and pyro.term and pyro.term.clear then
       pcall(pyro.term.clear, state.term_id)
@@ -225,6 +228,23 @@ function M.open(path)
     redraw()
   end
 
+  local function dispatch_action(act)
+    if not act then return end
+    local res = M.apply_action(state, act, state.vp_w, state.vp_h)
+    if res == "redraw" then
+      redraw()
+    elseif res == "prev" then
+      switch_by(-1)
+    elseif res == "next" then
+      switch_by(1)
+    elseif res == "close" then
+      free_handle()
+      if pyro.term and pyro.term.close and state.term_id then
+        pcall(pyro.term.close, state.term_id)
+      end
+    end
+  end
+
   local title = layout.basename(path)
   local tid = pyro.tui.open({
     kind = "workarea",
@@ -232,18 +252,7 @@ function M.open(path)
     keep_alive = false,
     confirm_close = false,
     on_input = function(_id, bytes)
-      local act = layout.parse_key_action(bytes)
-      if not act then return end
-      local res = M.apply_action(state, act, state.vp_w, state.vp_h)
-      if res == "redraw" then
-        redraw()
-      elseif res == "prev" then
-        switch_by(-1)
-      elseif res == "next" then
-        switch_by(1)
-      elseif res == "close" and pyro.term and pyro.term.close and state.term_id then
-        pcall(pyro.term.close, state.term_id)
-      end
+      dispatch_action(layout.parse_key_action(bytes))
     end,
     on_resize = function(_id, _cols, _rows)
       redraw()
@@ -254,6 +263,13 @@ function M.open(path)
     end,
   })
   state.term_id = tid
+
+  -- Structured key hook for Ctrl+0/-/+/=/9 (added in Pyro core Workarea TUI).
+  if tid and pyro.term and type(pyro.term.on_key) == "function" then
+    pcall(pyro.term.on_key, tid, function(key, mods)
+      dispatch_action(layout.parse_term_key_action(key, mods))
+    end)
+  end
 
   if tid and pyro.term and type(pyro.term.on_mouse) == "function" then
     pcall(pyro.term.on_mouse, tid, function(ev)

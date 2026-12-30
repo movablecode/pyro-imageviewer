@@ -86,5 +86,61 @@ test("layout: key decoding & viewer apply_action state transitions", function()
   assert(#lines >= 4)
 end)
 
+test("layout: structured on_key Ctrl+0/9/-/+/= decoding", function()
+  assert_eq(layout.parse_term_key_action("0", { ctrl = true }), "zoom_actual")
+  assert_eq(layout.parse_term_key_action("9", { ctrl = true }), "zoom_max_fit")
+  assert_eq(layout.parse_term_key_action("-", { ctrl = true }), "zoom_out")
+  assert_eq(layout.parse_term_key_action("+", { ctrl = true }), "zoom_in")
+  assert_eq(layout.parse_term_key_action("=", { ctrl = true }), "zoom_in")
+  assert_eq(layout.parse_term_key_action("PageUp", {}), "prev")
+  assert_eq(layout.parse_term_key_action("PageDown", {}), "next")
+  assert_eq(layout.parse_term_key_action("i", {}), "toggle_info")
+end)
+
+test("viewer: fill_rect backdrop, cached free_image on_close, no io.popen, vp=0 fallback", function()
+  local f = assert(io.open(ROOT .. "/modules/viewer.lua", "r"))
+  local src = f:read("*a")
+  f:close()
+  assert(not src:find("io.popen", 1, true), "viewer.lua must not call io.popen")
+  assert(src:find("px.fill_rect", 1, true), "viewer.lua must use px.fill_rect for backdrop")
+
+  local calls = { fill_rect = 0, free = 0, on_key = 0 }
+  local saved_pyro = _G.pyro
+  local closed_cb = nil
+  local px_tbl = {
+    size = function() return 0, 0 end, -- verify 0 falls back to 800x600
+    clear = function() end,
+    fill_rect = function() calls.fill_rect = calls.fill_rect + 1 end,
+    load_image = function() return 7, 100, 50 end,
+    free_image = function(h) if h == 7 then calls.free = calls.free + 1 end end,
+    image = function() return true end,
+  }
+  _G.pyro = {
+    tui = {
+      open = function(opts)
+        closed_cb = opts.on_close
+        return 42
+      end,
+    },
+    term = {
+      px = function() return px_tbl end,
+      clear = function() end,
+      write = function() end,
+      on_mouse = function() end,
+      on_key = function() calls.on_key = calls.on_key + 1 end,
+    },
+  }
+  local st = viewer.open("/tmp/test.png")
+  assert_eq(calls.fill_rect, 1, "backdrop must use fill_rect")
+  assert_eq(calls.on_key, 1, "structured pyro.term.on_key should be registered")
+  assert_eq(st.vp_w, 800, "vp_w=0 must fall back to 800")
+  assert_eq(st.vp_h, 600, "vp_h=0 must fall back to 600")
+  -- Simulate px(id) returning nil on close: cached free_image must still fire!
+  _G.pyro.term.px = function() return nil end
+  closed_cb(42)
+  assert_eq(calls.free, 1, "cached free_image must release handle on close")
+  _G.pyro = saved_pyro
+end)
+
 print(string.format("=== Result: %d passed, %d failed ===", passed, failed))
 if failed > 0 then os.exit(1) end
